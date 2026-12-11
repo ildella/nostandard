@@ -1,6 +1,6 @@
 # Custom rules
 
-NoStandard ships four custom rules from the `nostandard` plugin.
+NoStandard ships five custom rules from the `nostandard` plugin.
 
 ## `nostandard/max-destructured-properties`
 
@@ -99,6 +99,85 @@ or for the specific file — instead of banning it in one project with a
 - Static `import` statements are not affected.
 - A dynamic import hidden behind `eval`, `new Function` or a bundled API is
   out of scope: this is an AST rule, not a runtime policy.
+
+## `nostandard/no-schrodinger`
+
+A Schrödinger variable is a value that may or may not exist at a point in the
+flow. Our code creates values in one of three ways only: complete, complete
+with declared defaults, or not at all (throw). After creation a value is never
+indeterminate, so `?.` and the existence checks around it are evidence that
+creation is incomplete, not defensive hardening.
+
+The rule is **off by default**: a codebase that never used it has findings to
+clean before enabling it at `warn`, and projects that run with
+`--max-warnings 0` would fail immediately.
+
+```js
+{
+  rules: {
+    'nostandard/no-schrodinger': ['warn', {}],
+  },
+}
+```
+
+```js
+// warn: user is created here, so it must be complete or throw
+const user = users.find(item => item.id === id)
+return user?.name
+```
+
+The fix is not a guard at the consumer: trace the value to where it is
+created, make that total, delete the access. A `find`/`get`/`Map.get` that
+can miss returns a closed result or throws at the lookup site.
+
+### Scope
+
+The rule reports an optional access only when the value being accessed is a
+binding declared in the same file (`const`, `let`, `var`, a function or class
+name, including destructuring). These are skipped by default:
+
+- function parameters — optional by contract
+- imports — a boundary the file does not own
+- globals and `import.meta` (`process.env?.X`, `window?.x`)
+- the `catch` binding — unknown by definition
+- call results (`getUser()?.name`) and `this.x?.y`
+
+`find`/`get` results held in a local are reported on purpose: the lookup is
+where absence must be handled.
+
+### Options
+
+- `allow` (string[], default `[]`) — regular expressions tested against the
+  receiver's source text; a match is not reported.
+- `checkParameters` (boolean, default `false`) — also report parameters.
+- `checkImports` (boolean, default `false`) — also report imported bindings.
+- `checkOptionalCalls` (boolean, default `false`) — also report `fn?.()`.
+- `checkNullish` (boolean, default `false`) — also report `value ?? fallback`.
+- `checkUndefinedChecks` (boolean, default `true`) — report
+  `typeof x === 'undefined'` and `x == null` (and `!=`, `===`, `!==` for
+  `null`). `x === undefined` is already covered by `no-undefined`.
+
+```js
+{
+  rules: {
+    'nostandard/no-schrodinger': ['warn', {
+      allow: ['^cached'],
+      checkOptionalCalls: true,
+      checkNullish: true,
+    }],
+  },
+}
+```
+
+### Details
+
+- Reports `MemberExpression` with `optional: true`, one report per optional
+  link: `a?.b?.c` is two findings.
+- Optional chains inside a comparison are reported once, at the chain, not
+  again at the comparison.
+- A ternary used as an existence check (`x ? x.y : …`) and truthiness checks
+  (`if (!x.prop)`) are out of scope: they are review findings, not syntax.
+- `this.x?.y` is not reported in this version.
 
 ## `nostandard/restricted-syntax`
 

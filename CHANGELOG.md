@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented in this file.
 
+## Unreleased
+
+### Added
+
+- `nostandard/no-schrodinger`: opt-in rule against defensive optional access
+  on values the file creates (`user?.name`, `value ?? fallback`,
+  `typeof x === 'undefined'`, `x == null`). Parameters, imports, globals and
+  the `catch` binding are skipped by default; the rule is off in every config
+  and a project enables it explicitly. Documented in `docs/custom-rules.md`.
+
 ## 1.5.1
 
 ### Changed
